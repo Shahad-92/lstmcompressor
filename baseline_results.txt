@@ -1,0 +1,21 @@
+Baseline results (enwik5, measured on this machine)
+====================================================
+
+Date:    2026-12-18
+Device:  CPU (main.py sets CUDA_VISIBLE_DEVICES=-1)
+Python:  3.8.0, torch 2.0.1, numpy 1.24.4
+Command: python main.py   (mode = "both": compression + decompression)
+MD5 check: decompressed file matches the original
+
+| Version  | Original size, bytes | Compressed size, bytes | Compression ratio | Time, s |
+|----------|----------------------|------------------------|-------------------|---------|
+| Baseline | 100000               | 33400                  | 2.9940            | 194.57  |
+
+Compression ratio = 100000 / 33400 = 2.994012
+Time = total time for compression + decompression
+
+Targets for the improved version
+--------------------------------
+Compression ratio: >= 2.994012 * 1.10 = 3.2934
+Compressed size:   <= 30363 bytes
+Time:              <= 194.57 * 1.50 = 291.86 s
