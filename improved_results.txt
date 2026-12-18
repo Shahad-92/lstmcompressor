@@ -12,7 +12,7 @@ MD5 check: decompressed file matches the original (also checked byte by byte)
 Compression ratio: 3.4949 / 2.9940 = 1.1673  -> +16.7 %  (required: >= +10 %)
 Time:              202.25 / 194.57 = 1.0395  -> +3.9 %   (allowed: <= +50 %)
 
-Other version tried (main_v1.py, orders 1-4, LSTM trained on its own loss),
+First attempt (not included; orders 1-4, LSTM trained on its own loss),
 measured in an earlier run against a baseline time of 218.01 s:
 30185 bytes, ratio 3.3129 (+10.65 %), time 294.11 s (+34.9 %)
 

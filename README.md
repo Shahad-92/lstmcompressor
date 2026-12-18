@@ -71,7 +71,6 @@ Optional settings of `main.py` (environment variables): `MODE=compress|decompres
 
 - `main.py` – improved version (context models + mixer)
 - `main_baseline.py` – original baseline, for comparison
-- `main_v1.py` – first attempt (orders 1–4, ratio 3.3129)
 - `ArithmeticCoder.py` – arithmetic coder, unchanged
 - `baseline_results.txt`, `improved_results.txt` – measurements and experiments
 - `report.pdf` – report (presentation)
