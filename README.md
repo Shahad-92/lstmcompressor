@@ -44,33 +44,70 @@ Kодировщик использует LSTM для вычисления век
 
 ## Results (Shahad Thamear)
 
-Improvement: seven order-k context models (k = 1, 2, 3, 4, 5, 6, 8) are mixed with the LSTM by an online-trained mixer (logistic mixing of log-probabilities, weights chosen by how often each context was seen). The LSTM and the arithmetic coder are unchanged. All new settings are constants in the code, so nothing derived from the input file needs to be stored in the bitstream beyond the original header (length and symbol set).
-
-Measured on the same computer (CPU), compression + decompression, decompressed file identical to the original (MD5):
+Both versions were run one after the other on the same computer (CPU), with compression and decompression. The decompressed file matches the original in both cases (MD5 check).
 
 | Версия   | Исходный размер, байты | Размер после сжатия, байты | Коэффициент сжатия | Затраченное время, с |
 |----------|------------------------|----------------------------|--------------------|----------------------|
-| Baseline | 100000                 | 33400                      | 2.9940             | 194.57               |
-| Improved | 100000                 | 28613                      | 3.4949             | 202.25               |
+| Baseline | 100000                 | 33400                      | 2.9940             | 190.22               |
+| Improved | 100000                 | 26572                      | 3.7634             | 227.07               |
 
-Compression ratio +16.7 % (required ≥ +10 %), time +3.9 % (allowed ≤ +50 %).
+The compression ratio is 25.7% higher (at least 10% was required) and the time is 19.4% longer (at most 50% was allowed).
+
+### What was changed
+
+The improved version is `main_ensemble4.py`. It keeps the idea of the baseline (a network predicts the next symbol, the arithmetic coder writes it, everything is trained online) and changes four things:
+
+1. **Neural cache.** Every coded symbol is stored together with the LSTM output vector that predicted it. To predict the next symbol, the current vector is compared with all stored vectors of all 128 streams, and similar past situations vote for the symbol that came after them. The cache's prediction is mixed with the networks' prediction by a learned gate. The idea comes from Grave et al., "Improving Neural Language Models with a Continuous Cache" (ICLR 2017).
+2. **Match bonuses inside the cache.** The attention gives extra learned weight to stored situations where the last 1, 2, 3, 4, 6, 8, 12, 16, 24 or 32 symbols are exactly the same, where the current word starts with the same letters, and where the previous word is the same too. Newer entries can also count more.
+3. **Two smaller networks.** An LSTM with 256 units (the baseline has 768) and a GRU with 128 units both read the last 8 symbols, and a gate mixes them by how confident each one is. The LSTM's hidden state is also fixed: in the baseline each window of 13 symbols starts from a state that has already read those symbols.
+4. **Capital conversion.** Before coding, every capital letter is replaced by a flag byte and the small letter, so "The" and "the" look the same to the cache. The flag is the first byte value that does not appear in the file. It is the only value taken from the input, and it is stored in the header (1 byte).
+
+The arithmetic coder is not changed.
+
+### Why it compresses better
+
+The baseline network gets only 782 training steps for the whole file (128 streams of 782 symbols), so it learns slowly. Text repeats a lot, though: words, phrases and wiki markup come back again and again, also across streams. The cache can use a repeated pattern the first time it comes back, without waiting for training.
+
+Some numbers from the experiments:
+
+- Training the LSTM through the cache matters: without it the cache gives +2.3% instead of +8.5%.
+- One cache shared by all streams is much better than one cache per stream (30,779 vs 32,781 bytes).
+- With the cache doing the long-term memory, smaller networks work better and faster (768 to 256 units).
+- LSTM + GRU helps because the two make different mistakes. Two LSTMs gave nothing.
+- Adding the classic context-mixing models (`main.py`) on top of this version improves it by only 0.4%, so the cache already covers what they add.
+
+### Step by step
+
+Every file adds something to the one before it. All rows come from full runs in one session on the same computer.
+
+| File | What it adds | Size, bytes | Ratio | Gain | Time, s |
+|------|--------------|-------------|-------|------|---------|
+| main_baseline.py | original code | 33400 | 2.9940 | - | 190.22 |
+| main_tbptt.py | fixed LSTM hidden state | 32987 | 3.0315 | +1.3% | 228.22 |
+| main_cache.py | neural cache, LSTM 512 | 30008 | 3.3324 | +11.3% | 196.41 |
+| main_cache2.py | exact matches, recency, LSTM 256 | 28085 | 3.5606 | +18.9% | 172.88 |
+| main_ensemble.py | GRU next to the LSTM | 27859 | 3.5895 | +19.9% | 209.73 |
+| main_ensemble3.py | word matches, order 8 | 27228 | 3.6727 | +22.7% | 214.27 |
+| main_ensemble4.py | capital conversion, long matches | 26572 | 3.7634 | +25.7% | 227.07 |
+
+For comparison, `main.py` (LSTM + context-mixing models) gives 28613 bytes, ratio 3.4949 (+16.7%), 199.16 s.
 
 ### How to run
 
 ```
-pip install torch numpy
-python main_baseline.py   # original baseline
-python main.py            # improved version
+pip install -r requirements.txt
+python main_baseline.py     # baseline
+python main_ensemble4.py    # improved version
 ```
 
-Each run compresses `data/enwik5`, decompresses it, checks MD5 and writes the ratio and time to `results.json`.
-
-Optional settings of `main.py` (environment variables): `MODE=compress|decompress|both`, `CM_ORDERS=1,2,3,4,5,6,8`.
+Each run compresses `data/enwik5`, decompresses it, checks MD5 and writes the ratio and time to `results.json`. The other files run the same way.
 
 ### Files
 
-- `main.py` – improved version (context models + mixer)
-- `main_baseline.py` – original baseline, for comparison
-- `ArithmeticCoder.py` – arithmetic coder, unchanged
-- `baseline_results.txt`, `improved_results.txt` – measurements and experiments
-- `report.pdf` – report (presentation)
+- `main_ensemble4.py` - improved version
+- `main_tbptt.py`, `main_cache.py`, `main_cache2.py`, `main_ensemble.py`, `main_ensemble3.py` - the steps in between
+- `main.py` - LSTM + context-mixing models, for comparison
+- `main_baseline.py` - original baseline
+- `ArithmeticCoder.py` - arithmetic coder, unchanged
+- `baseline_results.txt`, `improved_results.txt` - measurements
+- `report.pdf` - report (presentation)

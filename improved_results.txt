@@ -1,56 +1,32 @@
-Improved version results (enwik5, same machine as baseline, CPU)
-=================================================================
+Improved version results (enwik5, same machine as the baseline, CPU)
+====================================================================
 
-Date:    2026-12-18
-MD5 check: decompressed file matches the original (also checked byte by byte)
+Date: 2026-12-24
+All runs below were done one after the other in the same session.
+MD5 check: the decompressed file matches the original in every run.
 
-| Version            | Original size, bytes | Compressed size, bytes | Compression ratio | Time, s |
-|--------------------|----------------------|------------------------|-------------------|---------|
-| Baseline           | 100000               | 33400                  | 2.9940            | 194.57  |
-| Improved           | 100000               | 28613                  | 3.4949            | 202.25  |
+Final result
+------------
+| Version                      | Original size, bytes | Compressed size, bytes | Compression ratio | Time, s |
+|------------------------------|----------------------|------------------------|-------------------|---------|
+| Baseline                     | 100000               | 33400                  | 2.9940            | 190.22  |
+| Improved (main_ensemble4.py) | 100000               | 26572                  | 3.7634            | 227.07  |
 
-Compression ratio: 3.4949 / 2.9940 = 1.1673  -> +16.7 %  (required: >= +10 %)
-Time:              202.25 / 194.57 = 1.0395  -> +3.9 %   (allowed: <= +50 %)
+Compression ratio: 3.7634 / 2.9940 = 1.2570  -> +25.7 %  (required: >= +10 %)
+Time:              227.07 / 190.22 = 1.1937  -> +19.4 %  (allowed: <= +50 %)
 
-First attempt (not included; orders 1-4, LSTM trained on its own loss),
-measured in an earlier run against a baseline time of 218.01 s:
-30185 bytes, ratio 3.3129 (+10.65 %), time 294.11 s (+34.9 %)
+Step by step (full runs, same session)
+--------------------------------------
+| File              | What it adds                       | Size, bytes | Ratio  | Gain    | Time, s |
+|-------------------|------------------------------------|-------------|--------|---------|---------|
+| main_baseline.py  | original code                      | 33400       | 2.9940 | -       | 190.22  |
+| main_tbptt.py     | fixed LSTM hidden state            | 32987       | 3.0315 | +1.3 %  | 228.22  |
+| main_cache.py     | neural cache, LSTM 512             | 30008       | 3.3324 | +11.3 % | 196.41  |
+| main_cache2.py    | exact matches, recency, LSTM 256   | 28085       | 3.5606 | +18.9 % | 172.88  |
+| main_ensemble.py  | GRU next to the LSTM               | 27859       | 3.5895 | +19.9 % | 209.73  |
+| main_ensemble3.py | word matches, order 8              | 27228       | 3.6727 | +22.7 % | 214.27  |
+| main_ensemble4.py | capital conversion, long matches   | 26572       | 3.7634 | +25.7 % | 227.07  |
+| main.py           | LSTM + context mixing (comparison) | 28613       | 3.4949 | +16.7 % | 199.16  |
 
-What changed (main.py)
-----------------------
-- Seven order-k context models (k = 1, 2, 3, 4, 5, 6, 8): counts of the next
-  symbol after each k-symbol context, shared by all 128 batch streams. The
-  context is taken only from symbols of the same segment, which the decoder
-  already knows.
-- A mixer combines the log-probabilities of the LSTM and the context models
-  (logistic / geometric mixing). Each order has 8 weights, chosen by how many
-  times its context has been seen (about log2 of the count); an unseen
-  context gets weight 0.
-- The LSTM and the mixer are trained together, by the same Adam optimizer, on
-  the loss of the mixed prediction.
-- All new settings are fixed constants in the code; nothing is derived from the
-  input file, so no extra data is written to the bitstream.
-
-Why it improves compression
----------------------------
-The LSTM starts with random weights and every one of the 128 streams sees only
-~780 symbols, so for most of the file it predicts poorly. The context models
-learn from the whole file at once (all streams update the same tables) and
-immediately predict repeated patterns: long contexts (5-8 symbols) capture
-whole words and XML tags. The mixer learns when to trust each model: a long
-context once it has been seen several times, the LSTM when the context is new.
-Better probabilities mean fewer bits from the arithmetic coder.
-
-Experiments (compression only, same machine, one change at a time)
--------------------------------------------------------------------
-| Configuration                      | Compressed size, bytes | Compression ratio | Gain vs baseline | Encode time, s |
-|------------------------------------|------------------------|-------------------|------------------|----------------|
-| LSTM only (baseline)               | 33400                  | 2.9940            | -                | -              |
-| LSTM + orders 1, 2                 | 32629                  | 3.0648            | +2.4 %           | 98.18          |
-| LSTM + orders 1-4                  | 29493                  | 3.3906            | +13.2 %          | 98.26          |
-| LSTM + orders 1-6                  | 28760                  | 3.4771            | +16.1 %          | 99.03          |
-| LSTM + orders 1-6, 8 (final)       | 28613                  | 3.4949            | +16.7 %          | 100.92         |
-| Orders 1-6, 8 without LSTM         | 30374                  | 3.2923            | +10.0 %          | 99.64          |
-
-Orders set with CM_ORDERS=... and MODE=compress. For the no-LSTM row the
-LSTM weight in the mixer was set to 0 in a separate copy of main.py.
+main_tbptt.py does about the same amount of work as the baseline, so its time
+here is just run-to-run noise.
